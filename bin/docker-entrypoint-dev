@@ -1,0 +1,11 @@
+#!/bin/bash
+set -e
+
+# Remove a potentially pre-existing server.pid for Rails.
+rm -f /rails/tmp/pids/server.pid
+
+# Setup database (creates it and loads the schema on first run, migrates after)
+bin/rails db:prepare
+
+# Then exec the container's main process (what's set as CMD in the Dockerfile).
+exec "$@" 

@@ -63,11 +63,11 @@ A `CertificateQuantity` moved to `"intransit"` waits on the recipient’s accept
 **Your Task**
 
 1. Define a “stale” threshold (e.g., > 24 h in `intransit`).
-2. Implement `CancelStaleTransfersJob` (ActiveJob or Sidekiq) to:
+2. Implement `CancelStaleTransfersJob` (ActiveJob) to:
     * Find qualifying records.
     * Revert them to `"active"` and clear `to_organization`.
-    * Log the auto‑cancellation (tie into Exercise 1 if implemented).
-3. Show how you would schedule the job (cron, `sidekiq‑cron`, or Rake task).
+    * Log the auto‑cancellation (tie into Exercise 1 if implemented).
+3. Show how you would schedule the job. The app is set up with Solid Queue in development, so jobs enqueued with `perform_later` run automatically in the web process — but nothing is scheduled yet. How you make it run periodically is up to you.
 
 **Deliverables**  
 Job code plus a way to demonstrate it (manual invoke or test). Document config/assumptions such as the timeout length.
