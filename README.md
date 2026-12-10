@@ -9,6 +9,7 @@ Steps for working on this exercise:
 * Choose **only one** of the exercises to work on
 * Make any changes locally to your app and push it to your own forked copy of the repo and create a pull request against the main branch so we can see the diff.
 * Send us an email with a link to the PR before our panel interview and we'll talk through the experience in your interview
+* Tools: use whatever you'd use on the job, AI included. We utilize AI-assisted development at CleanCounts. You own every piece of your response either way. 
 
 ## Problem overview
 
@@ -83,64 +84,137 @@ Here are the following endpoints in the Postman collection
 
 ## API Usage
 
-In this project is an export Postman collection. Once you have imported the Postman collection you can
-interact with the API. The current user is selected by the header value of 'X-Api-Key'. There are two users
-in the seeds each associated with an organization. All of the endpoints in the collection have the 'X-Api-Key' of
-'abcd', which selects user with ID=1 which is associated with organization with ID=1. The other user / organization 
-pair (ID=2) has an 'X-Api-Key' of 'xyz'. 
+The current user is selected by the `X-Api-Key` header. The seeds create two users, each in their own
+organization: user/organization 1 has the API key `abcd`, and user/organization 2 has `xyz`.
 
-Below are a set of examples for using the API:
+The quickest way to explore the API is with cURL — no extra tooling required. Below is a walkthrough of
+the main flows. (If you prefer a GUI, there is also an exportable Postman collection in this repo:
+`simple-certs.postman_collection.json`. It contains the same requests.)
 
-### View certificate quantities in your possesion
+Tip: pipe responses through `jq` for readable output, e.g. `curl -s ... | jq`.
 
-* hit Certificate Quantities / index endpoint
+### View certificate quantities in your possession
 
-### Split a certificate quantity in preperation for a transfer
+```sh
+curl -s -H "X-Api-Key: abcd" http://localhost:3000/certificate_quantities | jq
+```
 
-* hit Certificate Quantities / split endpoint with a quantity for the split
-* hit Certificate Quantities / index endpoint to see the newly created split certificate quantity
+The examples below build on each other, so run them in order against a freshly seeded database.
 
-### Retire a certificate
+### Split a certificate quantity in preparation for a transfer
 
-* hit Certificate Quantities / retire endpoint with one certificate
+```sh
+# Split certificate quantity 1 down to 5 RECs; the remaining 95 move to a new certificate quantity
+curl -s -X PUT -H "X-Api-Key: abcd" -H "Content-Type: application/json" \
+  -d '{"quantity": 5}' \
+  http://localhost:3000/certificate_quantities/1/split
+
+# List again to see the newly created split certificate quantity (id 3)
+curl -s -H "X-Api-Key: abcd" http://localhost:3000/certificate_quantities | jq
+```
 
 ### Transfer a certificate to another organization
 
-* hit Certificate Quantity / transfer endpoint with an organization_id parameter of 2
-* hit Certificate Quantity / accept_transfer endpoint with a 'X-Api-Key' header of 'xyz'
-* hit Certificate Quantity / index endpoint with a 'X-Api-Key' header of 'abcd' and 'xyz' 
-  see both organization's inventory (which should be changed).
+```sh
+# Organization 1 transfers the split-off quantity (id 3) to organization 2
+curl -s -X PUT -H "X-Api-Key: abcd" -H "Content-Type: application/json" \
+  -d '{"organization_id": 2}' \
+  http://localhost:3000/certificate_quantities/3/transfer
 
-### Start a transfer a certificate and then cancel it
+# Organization 2 accepts it
+curl -s -X PUT -H "X-Api-Key: xyz" \
+  http://localhost:3000/certificate_quantities/3/accept_transfer
 
-* hit Certificate Quantity / transfer endpoint with an organization_id parameter of 2
-* hit Certificate Quantity / cancel_transfer endpoint
+# Check both organizations' inventory (should have changed)
+curl -s -H "X-Api-Key: abcd" http://localhost:3000/certificate_quantities | jq
+curl -s -H "X-Api-Key: xyz" http://localhost:3000/certificate_quantities | jq
+```
+
+### Start a transfer and then cancel it
+
+```sh
+curl -s -X PUT -H "X-Api-Key: abcd" -H "Content-Type: application/json" \
+  -d '{"organization_id": 2}' \
+  http://localhost:3000/certificate_quantities/1/transfer
+
+curl -s -X PUT -H "X-Api-Key: abcd" \
+  http://localhost:3000/certificate_quantities/1/cancel_transfer
+```
+
+### Retire a certificate
+
+```sh
+curl -s -X PUT -H "X-Api-Key: abcd" \
+  http://localhost:3000/certificate_quantities/1/retire
+```
+
+### Report new generation (creates a certificate)
+
+This one is independent of the examples above.
+
+```sh
+curl -s -X POST -H "X-Api-Key: abcd" -H "Content-Type: application/json" \
+  -d '{"generator_id": 1, "start_date": "2026-01-01", "end_date": "2026-01-31", "quantity": 100}' \
+  http://localhost:3000/generations
+```
 
 ## Component versions
 
-This uses ruby 3.3.9 and rails 8.0.2. 
+This uses ruby 3.4.13 and rails 8.1.4, with SQLite as the database to keep setup simple.
 
 ### Installation
 
-Depending on your OS, you instructions will be different. We are using SQLite to simplify setup. Here is how to get the app installed on MacOS
-using RVM.
+The recommended way to run the app is with Docker — it's the only prerequisite you need.
 
+```sh
+docker compose build
 ```
-rvm install "ruby-3.3.9"  --with-openssl-dir=$(brew --prefix openssl@1.1)
-gem update --system 
+
+<details>
+<summary>Alternative: install locally on MacOS with RVM</summary>
+
+```sh
+rvm install "ruby-3.4.13"
+gem update --system
 bundle install
 ```
 
+</details>
+
 ### Getting started
 
-Once ruby and the application is installed, run:
-
-```
-rails db:setup
+```sh
+docker compose up
 ```
 
-This sets up two organizations each with one generation / certificate / certificate quantity. The first organization's
-user has an api key of 'abcd', and the second of 'xyz'. The HTTP header of X-Api-Key's value selects
-which user you are operating as.
+On first boot the container creates the SQLite database, loads the schema, and runs the seeds
+automatically. The seeds set up two organizations, each with one generator, one generation, one
+certificate, and one certificate quantity. The first organization's user has an API key of `abcd`,
+and the second of `xyz`. The HTTP header `X-Api-Key`'s value selects which user you are operating as.
 
-Next import the postman collection into postman, and start poking around.
+The app is now running at http://localhost:3000. Your local checkout is mounted into the container,
+so code changes are picked up on the next request — no restart needed. If you change the `Gemfile`,
+re-run `docker compose build`.
+
+To run the test suite:
+
+```sh
+docker compose run --rm test
+```
+
+Background jobs (Active Job) are handled by Solid Queue, backed by a separate SQLite database and
+processed inside the web process — no extra services to run. Jobs you enqueue with `perform_later`
+run automatically; recurring jobs can be configured in `config/recurring.yml`.
+
+<details>
+<summary>Local (non-Docker) equivalents</summary>
+
+```sh
+bin/rails db:setup   # one-time database setup
+bin/dev              # start the server on http://localhost:3000
+bundle exec rspec    # run the test suite
+```
+
+</details>
+
+Next, start poking around with the cURL examples in the **API Usage** section above.

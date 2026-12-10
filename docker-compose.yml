@@ -1,0 +1,31 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - RAILS_ENV=development
+      - RAILS_MASTER_KEY=${RAILS_MASTER_KEY}
+      - RAILS_MAX_THREADS=5
+      - SOLID_QUEUE_IN_PUMA=true
+    volumes:
+      - .:/rails
+      - storage_data:/rails/storage
+    # Bind 0.0.0.0 so the server is reachable from the host through the published port
+    command: ./bin/dev -b 0.0.0.0
+
+  # Run the test suite with: docker compose run --rm test
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - RAILS_ENV=test
+    volumes:
+      - .:/rails
+    command: bundle exec rspec
+
+volumes:
+  storage_data:
