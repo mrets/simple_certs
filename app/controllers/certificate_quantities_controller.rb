@@ -97,17 +97,17 @@ class CertificateQuantitiesController < ApplicationController
     authorize @certificate_quantity
 
     unless @certificate_quantity.status == "active"
-      return head :unprocessable_entity
+      return render json: { errors: [ "Status must be active to split" ] }, status: :unprocessable_entity
     end
 
     quantity = params[:quantity]
     unless /^\d+$/.match(quantity.to_s)
-      return head :unprocessable_entity
+      return render json: { errors: [ "Quantity must be a whole number" ] }, status: :unprocessable_entity
     end
 
     quantity = quantity.to_i
     if quantity >= @certificate_quantity.quantity
-      return head :unprocessable_entity
+      return render json: { errors: [ "Quantity split amount must be between 1 and #{@certificate_quantity.quantity - 1}" ] }, status: :unprocessable_entity
     end
 
     @certificate_quantity.split(params[:quantity].to_i)

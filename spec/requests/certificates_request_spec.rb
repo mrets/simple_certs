@@ -52,7 +52,7 @@ RSpec.describe 'Certificates', type: :request do
 
   context 'show' do
     context "when accessing certificate that is associated with user's organization" do
-      let!(:certificate) { create(:certificate, generator: generator, generation: generation) }
+      let!(:certificate) { generation.certificate }
       it 'returns a certificate' do
         get "/certificates/#{certificate.id}", headers: headers
         json = JSON.parse(response.body)
@@ -61,7 +61,7 @@ RSpec.describe 'Certificates', type: :request do
     end
 
     context "when accessing certificate that is not associated with user's organization" do
-      let!(:certificate) { create(:certificate, generator: other_generator, generation: other_generation) }
+      let!(:certificate) { other_generation.certificate }
       it 'returns an unauthorized status' do
         get "/certificates/#{certificate.id}", headers: headers
         expect(response.code).to eq('401')

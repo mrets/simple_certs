@@ -116,4 +116,67 @@ RSpec.describe 'Generations', type: :request do
       end
     end
   end
+
+  context 'create with invalid data' do
+    let(:body) {
+      {
+        'start_date' => Date.new(2025, 2, 1),
+        'end_date' => Date.new(2025, 2, 28),
+        'quantity' => 80,
+        'generator_id' => generator.id
+      }
+    }
+    let(:errors) { JSON.parse(response.body)['errors'] }
+
+    context 'when the generation leaves a gap after the previous generation' do
+      before do
+        create(:generation, generator: generator, start_date: Date.new(2024, 12, 1), end_date: Date.new(2024, 12, 31))
+        post '/generations', headers: headers, params: body.to_json
+      end
+
+      it 'returns an unprocessable entity status' do
+        expect(response.status).to eq(422)
+      end
+
+      it 'names the expected start date in the errors' do
+        expect(errors.join(' ')).to include('2025-01-01')
+      end
+
+      it 'does not create the generation' do
+        expect(Generation.count).to eq(1)
+      end
+    end
+
+    context 'when the quantity is 0' do
+      before do
+        post '/generations', headers: headers, params: body.merge('quantity' => 0).to_json
+      end
+
+      it 'returns an unprocessable entity status' do
+        expect(response.status).to eq(422)
+      end
+
+      it 'explains the quantity rule in the errors' do
+        expect(errors.join(' ')).to match(/quantity/i)
+      end
+
+      it 'does not create the generation' do
+        expect(Generation.count).to eq(0)
+      end
+    end
+
+    context 'when the start date is missing' do
+      before do
+        post '/generations', headers: headers, params: body.except('start_date').to_json
+      end
+
+      it 'returns an unprocessable entity status' do
+        expect(response.status).to eq(422)
+      end
+
+      it 'explains the start date rule in the errors' do
+        expect(errors.join(' ')).to match(/start date/i)
+      end
+    end
+  end
 end

@@ -17,7 +17,9 @@ RSpec.describe 'CertificateQuantities', type: :request do
   let(:other_certificate) { other_generation.certificate }
   let(:certificate_quantity) { certificate.reload.certificate_quantities.first }
   let(:other_certificate_quantity) { other_certificate.reload.certificate_quantities.first }
-  let(:generation_in_transit) { create(:generation, generator: other_generator) }
+  let(:generation_in_transit) do
+    create(:generation, generator: other_generator, start_date: Date.new(2025, 2, 1), end_date: Date.new(2025, 2, 28))
+  end
   let(:certificate_in_transit) { generation_in_transit.certificate }
   let(:certificate_quantity_in_transit) { certificate_in_transit.certificate_quantities.first }
 
@@ -345,6 +347,8 @@ RSpec.describe 'CertificateQuantities', type: :request do
   end
 
   context 'split' do
+    let(:errors) { JSON.parse(response.body)['errors'] }
+
     context "when splitting a certificate that is associated with the user's organization" do
       before do
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=99", headers: headers
@@ -381,6 +385,11 @@ RSpec.describe 'CertificateQuantities', type: :request do
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=abc", headers: headers
         expect(response.code).to eq('422')
       end
+
+      it 'explains the quantity rule in the errors' do
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=abc", headers: headers
+        expect(errors).to include(a_string_matching(/quantity/i))
+      end
     end
 
     context "when splitting a certificate with an a too large quantity" do
@@ -388,12 +397,40 @@ RSpec.describe 'CertificateQuantities', type: :request do
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1000", headers: headers
         expect(response.code).to eq('422')
       end
+
+      it 'explains the allowed split range in the errors' do
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1000", headers: headers
+        expect(errors).to include(a_string_matching(/between 1 and 99/))
+      end
     end
 
     context "when splitting a certificate with an a exact same quantity" do
       it 'returns a unprocessable_entity status' do
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=100", headers: headers
         expect(response.code).to eq('422')
+      end
+
+      it 'explains the allowed split range in the errors' do
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=100", headers: headers
+        expect(errors).to include(a_string_matching(/between 1 and 99/))
+      end
+    end
+
+    context "when splitting a certificate with a zero quantity" do
+      before do
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=0", headers: headers
+      end
+
+      it 'returns a unprocessable_entity status' do
+        expect(response.code).to eq('422')
+      end
+
+      it 'explains the allowed split range in the errors' do
+        expect(errors).to include(a_string_matching(/between 1 and 99/))
+      end
+
+      it 'leaves the certificate quantity unchanged' do
+        expect(certificate.reload.certificate_quantities.map(&:quantity)).to eq([ 100 ])
       end
     end
 
@@ -403,6 +440,12 @@ RSpec.describe 'CertificateQuantities', type: :request do
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1", headers: headers
         expect(response.code).to eq('422')
       end
+
+      it 'explains the status rule in the errors' do
+        certificate_quantity.update(status: 'intransit')
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1", headers: headers
+        expect(errors).to include(a_string_matching(/must be active/))
+      end
     end
 
     context "when splitting a certificate with a retired status" do
@@ -410,6 +453,12 @@ RSpec.describe 'CertificateQuantities', type: :request do
         certificate_quantity.update(status: 'retired')
         put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1", headers: headers
         expect(response.code).to eq('422')
+      end
+
+      it 'explains the status rule in the errors' do
+        certificate_quantity.update(status: 'retired')
+        put "/certificate_quantities/#{certificate_quantity.id}/split?quantity=1", headers: headers
+        expect(errors).to include(a_string_matching(/must be active/))
       end
     end
 
